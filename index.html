@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Web Desktop OS</title>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #1e1e2f;
+      overflow: hidden;
+      color: white;
+    }
+
+    #topbar {
+      padding: 10px;
+      background: #111;
+      display: flex;
+      gap: 10px;
+    }
+
+    #desktop {
+      width: 100vw;
+      height: calc(100vh - 40px);
+      position: relative;
+    }
+
+    .icon {
+      width: 80px;
+      text-align: center;
+      cursor: pointer;
+      margin: 10px;
+      display: inline-block;
+      user-select: none;
+    }
+
+    .window {
+      position: absolute;
+      width: 320px;
+      height: 240px;
+      background: #2b2b3c;
+      border: 1px solid #444;
+      border-radius: 6px;
+      overflow: hidden;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+    }
+
+    .titlebar {
+      background: #111;
+      padding: 6px;
+      cursor: move;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+    }
+
+    .content {
+      padding: 8px;
+    }
+
+    textarea {
+      width: 100%;
+      height: 150px;
+      background: #111;
+      color: white;
+      border: 1px solid #333;
+      resize: none;
+    }
+
+    button {
+      cursor: pointer;
+    }
+  </style>
+</head>
+
+<body>
+
+<div id="topbar">
+  <button onclick="createFile()">➕ New File</button>
+  <button onclick="loadFiles()">🔄 Refresh</button>
+</div>
+
+<div id="desktop">
+  <div id="icons"></div>
+</div>
+
+<script>
+/* ---------------- SUPABASE ---------------- */
+
+const SUPABASE_URL = "YOUR_SUPABASE_URL";
+const SUPABASE_KEY = "YOUR_SUPABASE_ANON_KEY";
+
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let files = [];
+
+/* ---------------- LOAD FILES ---------------- */
+
+async function loadFiles() {
+  const { data } = await sb.from("files").select("*").order("created_at");
+  files = data || [];
+  renderIcons();
+}
+
+async function createFile() {
+  const name = prompt("File name:");
+  if (!name) return;
+
+  await sb.from("files").insert({
+    name,
+    content: "",
+    type: "file"
+  });
+
+  loadFiles();
+}
+
+async function deleteFile(id) {
+  await sb.from("files").delete().eq("id", id);
+  loadFiles();
+}
+
+async function renameFile(id) {
+  const name = prompt("New name:");
+  if (!name) return;
+
+  await sb.from("files").update({ name }).eq("id", id);
+  loadFiles();
+}
+
+/* ---------------- UI ---------------- */
+
+function renderIcons() {
+  const el = document.getElementById("icons");
+  el.innerHTML = "";
+
+  files.forEach(f => {
+    const div = document.createElement("div");
+    div.className = "icon";
+
+    div.innerHTML = `📄<div>${f.name}</div>`;
+
+    div.onclick = () => openFile(f);
+
+    div.oncontextmenu = (e) => {
+      e.preventDefault();
+      const action = prompt("type: rename / delete");
+
+      if (action === "delete") deleteFile(f.id);
+      if (action === "rename") renameFile(f.id);
+    };
+
+    el.appendChild(div);
+  });
+}
+
+/* ---------------- WINDOWS ---------------- */
+
+function openFile(file) {
+  const win = document.createElement("div");
+  win.className = "window";
+
+  win.style.left = (100 + Math.random() * 100) + "px";
+  win.style.top = (80 + Math.random() * 80) + "px";
+
+  win.innerHTML = `
+    <div class="titlebar">
+      <span>${file.name}</span>
+      <button onclick="this.closest('.window').remove()">X</button>
+    </div>
+
+    <div class="content">
+      <textarea id="file-${file.id}">${file.content || ""}</textarea>
+      <button onclick="saveFile('${file.id}')">Save</button>
+    </div>
+  `;
+
+  document.getElementById("desktop").appendChild(win);
+
+  makeDraggable(win);
+}
+
+async function saveFile(id) {
+  const txt = document.getElementById("file-" + id).value;
+
+  await sb.from("files")
+    .update({ content: txt })
+    .eq("id", id);
+
+  loadFiles();
+}
+
+/* ---------------- DRAG ---------------- */
+
+function makeDraggable(win) {
+  const bar = win.querySelector(".titlebar");
+
+  let offsetX = 0;
+  let offsetY = 0;
+  let dragging = false;
+
+  bar.onmousedown = (e) => {
+    dragging = true;
+    offsetX = e.clientX - win.offsetLeft;
+    offsetY = e.clientY - win.offsetTop;
+  };
+
+  document.onmouseup = () => dragging = false;
+
+  document.onmousemove = (e) => {
+    if (!dragging) return;
+    win.style.left = (e.clientX - offsetX) + "px";
+    win.style.top = (e.clientY - offsetY) + "px";
+  };
+}
+
+/* ---------------- INIT ---------------- */
+
+loadFiles();
+</script>
+
+</body>
+</html>
